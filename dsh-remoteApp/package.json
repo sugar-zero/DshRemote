@@ -1,6 +1,6 @@
 {
   "name": "dsh-remote-app",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "main": "index.ts",
   "private": true,
   "license": "AGPL-3.0-or-later",
@@ -8,6 +8,8 @@
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
+    "android:build": "node scripts/build-android.mjs",
+    "android:build:release": "node scripts/build-android.mjs --release",
     "ios": "expo run:ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",

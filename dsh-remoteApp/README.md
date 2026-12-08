@@ -29,7 +29,7 @@ DSH 远程访问的手机端外壳：**Expo / React Native (TypeScript)**，iOS 
 | iOS Release 构建 / 真机安装 | ✅ 已完成（手动签名 + `devicectl`；无 dev-client/DevMenu） |
 | iOS 原生 mTLS WebView（Secure Enclave 设备证书） | ✅ 真机通过 |
 | 配对 / 设备证书 / 撤销 / 审计 / App 锁 | ✅ 已实现 |
-| Android 调试构建 / USB 安装 / 真机 mTLS | Windows 构建与 Xiaomi 17 / Android 16 配对、原生 WebView、公网聊天烟雾测试通过；debug 包需要 Metro。见 [Windows / Android 验收记录](../docs/diagnostics/12-windows-android-e2e.md) |
+| Android 调试构建 / USB 安装 / 真机 mTLS | Windows 构建与 Xiaomi 17 / Android 16 配对、原生 WebView、公网聊天烟雾测试通过；debug 包需要 Metro。macOS + JDK 17 构建、Android 16 模拟器安装启动与手动配对输入冒烟已通过（2026-12-09）。见 [Windows / Android 验收记录](../docs/diagnostics/12-windows-android-e2e.md) |
 | iOS 推送 | ✅ 自托管 APNs 直连（APNs device token + aps-environment；通知取会话标题+助手回复摘要；点击通知跳对应会话，2026-10-25 真机验证；App 锁屏时按系统通知显示）；Android FCM 未接入 |
 | 前台推送 | ✅ App 内通知卡片（默认不弹系统横幅，20s 自动消失；当前会话不弹卡片）；后台/锁屏仍是系统通知 |
 | 设置页 | ✅ 版本信息 / 应用内通知开关 / 通知权限 / 发送测试通知 / 清理 WebView 缓存 / 设备与安全入口 |
@@ -39,7 +39,7 @@ DSH 远程访问的手机端外壳：**Expo / React Native (TypeScript)**，iOS 
 | 配对默认设备名 | ✅ 使用系统本机设备名（`expo-device`；系统只给通用名时回退机型名），可自定义；不再写死「我的 iPhone」 |
 | 服务端 relay / 主机插件 | ✅ 见 `dsh-remoteService` 与 `server/` |
 
-> iOS 原生构建需要 macOS + Xcode；Android 可在 Windows + JDK 17 + Android SDK 构建。本仓库不提交生成的 `ios/`/`android/` 目录和签名材料。
+> iOS 原生构建需要 macOS + Xcode；Android 在 JDK 17 + Android SDK 下构建（Windows / macOS / Linux 均可）。本仓库不提交生成的 `ios/`/`android/` 目录和签名材料。
 > 0.1.8 起新增 `expo-device`（读取系统设备名）——升级安装包需要重新 `pod install` / 构建原生包，不能只换 JS bundle。
 
 ## 目录结构
@@ -170,11 +170,36 @@ xcrun devicectl device capture screenshot --device <UDID> --destination /tmp/pho
 >   描述文件过期后 App 会启动失败，需要重新签名安装（设备 UDID 不在描述文件里同理）。
 > - 同一 bundle id 覆盖安装会保留 App 数据（SecureStore 里的配对信息不丢，无需重新配对）。
 
-Android（Windows 调试构建与真机烟雾测试已通过）：
+Android（JDK 17 + Android SDK；Windows 调试构建与真机烟雾测试已通过）：
 
-按 [详细复现与验收记录](../docs/diagnostics/12-windows-android-e2e.md) 中的 PowerShell 步骤执行，
-其中包括 SDK 安装名称、prebuild 后的 CMake 长路径处理、可选代理及 debug 包所需的 Metro / USB reverse。
-使用 `prebuild --clean` 重新生成 Android 工程后，需补回 CMake 长路径设置。
+需要 JDK 17、platform 37.0、build-tools **36.0.0 与 37.0.0**（`expo-modules-core` 等模块
+默认仍要 36.0.0）、NDK 27.1.12297006、CMake 3.22.1；`npm run check:android-env` 会逐项检查。
+
+```bash
+npm run check:android-env        # JDK / SDK / 设备检查
+npm run android:build            # debug APK（需要 Metro + adb reverse）
+npm run android:build:release    # release APK（JS 已内嵌，可独立安装）
+```
+
+脚本按 `ANDROID_HOME` → 平台默认目录 → 仓库内 `.toolchains/android-sdk` 的顺序找 SDK；
+`android/` 不存在时自动执行 `expo prebuild --platform android`。Windows 长路径与 SDK
+安装细节见 [Windows / Android 验收记录](../docs/diagnostics/12-windows-android-e2e.md)。
+CMake 的 `-DCMAKE_OBJECT_PATH_MAX=240` 由 `plugins/withAndroidCmakeArgs.js` 在 prebuild
+时注入，重新生成工程后不会再丢失。
+
+无法直连 `google()` Maven 时，可用本地 Gradle init 脚本（镜像/代理）构建；仓库内
+`.toolchains/gradle-init.gradle`（不入库）存在时会自动使用，也可显式指定：
+
+```bash
+DSH_ANDROID_GRADLE_INIT=/path/to/init.gradle npm run android:build
+```
+
+模拟器冒烟（可选）：
+
+```bash
+adb install -r android/app/build/outputs/apk/release/app-release.apk
+adb shell am start -n com.amesucre.dshremote/.MainActivity
+```
 
 ---
 
@@ -190,6 +215,7 @@ Android（Windows 调试构建与真机烟雾测试已通过）：
 | `android.package` | `com.amesucre.dshremote` | 与 iOS 对齐 |
 | `ios.infoPlist.ITSAppUsesNonExemptEncryption` | `false` | 仅标准 TLS/证书，免出口合规文档 |
 | `plugins` | expo-camera / expo-secure-store / expo-local-authentication / expo-notifications / expo-build-properties | 权限文案与 iOS 16.4 部署目标 |
+| `plugins`（本地） | `./plugins/withAndroidCmakeArgs` | prebuild 时注入 CMake 长路径参数（Windows 构建必需） |
 | `extra.dshRemote.relayDomain` | `relay.example.com` | 仅文档/POC 提示用，实际域名来自配对 URI |
 | `extra.dshRemote.useNativeMtlsWebView` | `false` | 预留开关；当前由"原生模块可用 + `certRef` 存在"自动决定 |
 
