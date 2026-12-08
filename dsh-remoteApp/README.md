@@ -28,6 +28,22 @@ xcodebuild -workspace ios/DSHRemote.xcworkspace -scheme DSHRemote \
   CODE_SIGN_IDENTITY='Apple Development: <NAME> (<CERT_ID>)' build
 ```
 
+### Android（调试 / 内测 APK）
+
+需要 JDK 17 + Android SDK（platform 37.0、build-tools 36.0.0 与 37.0.0、NDK 27.1.12297006、
+CMake 3.22.1；`npm run check:android-env` 会逐项检查）。
+
+```bash
+npm run check:android-env
+npm run android:build          # debug APK（需 Metro）
+npm run android:build:release  # release APK（JS 已内嵌，仅内测）
+```
+
+`android/` 由 `expo prebuild --platform android` 生成，不入库。CMake 的
+`-DCMAKE_OBJECT_PATH_MAX=240` 由 `plugins/withAndroidCmakeArgs.js` 在 prebuild 时注入，
+避免 Windows 长路径导致 Ninja 构建失败。无法直连 `google()` Maven 时，可用
+`DSH_ANDROID_GRADLE_INIT=/path/to/init.gradle` 指定本地镜像/代理配置。
+
 self 构建默认使用 `self` 推送通道（不注入额外变量）；推送由 relay 用部署方自己的 APNs Key 发送。
 
 ## 版本与静态检查
